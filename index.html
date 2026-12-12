@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Code Live Preview</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#15121f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Live Preview">
+<meta name="description" content="Write HTML, CSS and JavaScript and see it run instantly. Works offline-friendly on your phone.">
+<style>
+/* ===== Colors (change here) ===== */
+:root{
+  color-scheme:dark;
+  --bg:#0f0d18; --panel:#1a1628; --line:#2e2845; --text:#f1edfb; --muted:#9e97b8;
+  --accent:#ff5c8a; --accent2:#5ce1c8; --warn:#ffb35c; --bad:#ff7a8e;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --ui:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:var(--ui)}
+body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;
+  padding:env(safe-area-inset-top,0) env(safe-area-inset-right,0) env(safe-area-inset-bottom,0) env(safe-area-inset-left,0)}
+button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
+
+/* Header */
+.top{display:flex;align-items:center;gap:10px;padding:8px 12px 4px}
+.brand{display:flex;align-items:center;gap:9px;font-weight:700;font-size:15px;flex:1;min-width:0;white-space:nowrap}
+.brand img{width:28px;height:28px;border-radius:8px}
+.seg{display:flex;background:var(--panel);border-radius:10px;padding:3px}
+.seg button{padding:7px 12px;border-radius:8px;background:none;font-size:13px;font-weight:600;color:var(--muted)}
+.seg button.on{background:var(--accent);color:#fff}
+.install{padding:7px 11px;border-radius:10px;background:var(--panel);border:1px solid var(--accent2);color:var(--accent2);font-size:12px;font-weight:700}
+
+/* Toolbar */
+.tools{display:flex;gap:8px;padding:6px 12px 8px}
+.btn{padding:0 14px;min-height:42px;border-radius:12px;background:var(--panel);border:1px solid var(--line);font-size:13px;font-weight:600}
+.btn.run{flex:1;background:var(--accent);border-color:var(--accent);color:#fff;font-size:15px;font-weight:700}
+body[data-mode=full] .tools .sec{display:none}
+
+/* Panels */
+main{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;padding:0 12px 8px}
+.editor{flex:1 1 42%;min-height:0;display:flex}
+.preview{flex:1 1 58%;min-height:0;position:relative;border-radius:14px;overflow:hidden;background:#fff;border:1px solid var(--line)}
+body[data-mode=full] .editor{display:none}
+#ed{width:100%;height:100%;resize:none;padding:12px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--text);
+  font:15px/1.5 var(--mono);tab-size:2;white-space:pre;overflow:auto;caret-color:var(--accent)}
+#holder,#holder iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
+.empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;color:#6b6585;font-size:14px;background:var(--panel)}
+@media (min-width:760px) and (orientation:landscape){ main{flex-direction:row} .editor{flex:1 1 50%} .preview{flex:1 1 50%} }
+
+/* Status bar */
+.status{display:flex;align-items:center;gap:9px;padding:9px 14px calc(9px + 0px);background:var(--panel);border-top:1px solid var(--line);font-size:13px;cursor:pointer;min-height:40px}
+.status i{width:9px;height:9px;border-radius:50%;background:var(--muted);flex:none}
+.status.ok i{background:var(--accent2)} .status.run i{background:var(--accent2);animation:blink .8s infinite}
+.status.warn i{background:var(--warn)} .status.error i{background:var(--bad)}
+.status.error #msg{color:var(--bad)} .status.warn #msg{color:var(--warn)}
+#msg{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#cnt{font-size:12px;color:var(--muted)}
+#log{max-height:28vh;overflow:auto;padding:8px 14px 12px;background:#120f1d;border-top:1px solid var(--line);font:12px/1.5 var(--mono);color:var(--bad);white-space:pre-wrap}
+@keyframes blink{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.status.run i{animation:none}}
+</style>
+</head>
+<body data-mode="split">
+<header class="top">
+  <div class="brand"><img id="logo" alt="" width="28" height="28"><span>Code Live Preview</span></div>
+  <button class="install" id="install" hidden>Install</button>
+  <div class="seg" id="seg" role="group" aria-label="View mode">
+    <button data-mode="split" class="on">Split</button><button data-mode="full">Full</button>
+  </div>
+</header>
+
+<div class="tools">
+  <button class="btn run" id="run">▶ Run Preview</button>
+  <button class="btn sec" id="sample">Sample</button>
+  <button class="btn sec" id="copy">Copy</button>
+  <button class="btn sec" id="clear">Clear</button>
+</div>
+
+<main>
+  <section class="editor">
+    <textarea id="ed" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" aria-label="Code editor"
+      placeholder="Paste or type HTML, CSS, JS, SVG or canvas code here, then tap Run Preview."></textarea>
+  </section>
+  <section class="preview">
+    <div class="empty" id="empty">Your preview appears here.<br>Tap Run Preview.</div>
+    <div id="holder"></div>
+  </section>
+</main>
+
+<pre id="log" hidden></pre>
+<footer class="status" id="status" role="status"><i></i><span id="msg">Ready</span><b id="cnt" hidden></b></footer>
+
+<script>
+/* ===== 1. SMALL HELPERS ===== */
+const $ = id => document.getElementById(id);
+const ed = $("ed"), holder = $("holder"), KEY = "clp.code";
+let gen = 0, frame = null, errors = [], runStart = 0, lastHb = 0, busy = false, undoBuf = null, kind = "ready";
+
+function setStatus(k, text){
+  kind = k; $("status").className = "status " + k; $("msg").textContent = text;
+}
+function save(){ try{ localStorage.setItem(KEY, ed.value); }catch(_){} }
+
+/* ===== 2. SAMPLE CODE ===== */
+const SAMPLE = `<!doctype html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  body{margin:0;min-height:100vh;display:grid;place-items:center;background:linear-gradient(135deg,#1b1340,#ff5c8a);font-family:system-ui,sans-serif;color:#fff;text-align:center}
+  canvas{position:fixed;inset:0;width:100%;height:100%}
+  .card{position:relative;padding:22px 26px;border-radius:22px;background:#0006;backdrop-filter:blur(10px)}
+  h1{margin:8px 0 4px;font-size:26px}
+  button{margin-top:10px;padding:10px 20px;border:0;border-radius:12px;background:#5ce1c8;font-weight:700}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="card">
+  <svg width="64" height="64" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28" fill="none" stroke="#fff" stroke-width="4" stroke-dasharray="8 6"><animateTransform attributeName="transform" type="rotate" from="0 32 32" to="360 32 32" dur="6s" repeatCount="indefinite"/></circle><path d="M26 20l18 12-18 12z" fill="#5ce1c8"/></svg>
+  <h1>Hello, live preview!</h1>
+  <p id="n">Taps: 0</p>
+  <button id="b">Tap me</button>
+</div>
+<script>
+  const c = document.getElementById("c"), x = c.getContext("2d"); let W, H;
+  const P = Array.from({length:140}, () => ({x:Math.random(), y:Math.random(), vx:(Math.random()-.5)*.003, vy:(Math.random()-.5)*.003, r:Math.random()*3+1}));
+  function size(){ W = c.width = innerWidth; H = c.height = innerHeight } size(); addEventListener("resize", size);
+  (function loop(){
+    x.clearRect(0,0,W,H);
+    for(const p of P){ p.x=(p.x+p.vx+1)%1; p.y=(p.y+p.vy+1)%1; x.beginPath(); x.arc(p.x*W,p.y*H,p.r,0,7); x.fillStyle="#ffffff88"; x.fill(); }
+    requestAnimationFrame(loop);
+  })();
+  let n = 0; b.onclick = () => { n++; document.getElementById("n").textContent = "Taps: " + n; };
+<\/script>
+</body>
+</html>`;
+
+/* ===== 3. RUNNER (sandboxed iframe, UI never waits on your code) ===== */
+/* This small script is injected into the preview. It reports errors and a heartbeat back to the app. */
+const CHILD = `(function(){var id=__ID__,p=function(m){m.src="clp";m.id=id;try{parent.postMessage(m,"*")}catch(e){}};
+addEventListener("error",function(e){p({t:"error",m:e.message||"Script error",l:e.lineno,c:e.colno})});
+addEventListener("unhandledrejection",function(e){var r=e.reason;p({t:"error",m:"Unhandled promise: "+((r&&r.message)||r)})});
+var ce=console.error;console.error=function(){p({t:"error",m:[].slice.call(arguments).join(" ")});ce.apply(console,arguments)};
+addEventListener("load",function(){p({t:"load"})});
+setInterval(function(){p({t:"hb"})},1000);})();`;
+
+function build(code, id){
+  const inj = "<script>" + CHILD.replace("__ID__", id) + "<\/script>";
+  if(/<!doctype|<html/i.test(code)){
+    for(const re of [/<head[^>]*>/i, /<html[^>]*>/i, /<!doctype[^>]*>/i]){
+      if(re.test(code)) return code.replace(re, m => m + inj);
+    }
+    return inj + code;
+  }
+  return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' + inj +
+         '<style>body{margin:8px;font-family:system-ui,sans-serif}</style></head><body>' + code + "</body></html>";
+}
+
+function run(){
+  save(); undoBuf = null;
+  setStatus("run", "Running…");
+  /* Two animation frames: the screen updates first, then the heavy code starts */
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    try{
+      const id = ++gen, f = document.createElement("iframe");
+      f.setAttribute("sandbox", "allow-scripts allow-modals allow-forms allow-popups allow-pointer-lock");
+      f.title = "Preview"; f.srcdoc = build(ed.value, id);
+      if(frame) frame.remove();               // removing the old frame stops its scripts and timers
+      errors = []; $("log").hidden = true; $("cnt").hidden = true; busy = false;
+      runStart = lastHb = performance.now();
+      holder.appendChild(f); frame = f; $("empty").hidden = true;
+    }catch(err){ setStatus("error", "Could not run: " + err.message); }
+  }));
+}
+
+addEventListener("message", e => {
+  const d = e.data;
+  if(!frame || e.source !== frame.contentWindow || !d || d.src !== "clp" || d.id !== gen) return;
+  if(d.t === "hb"){ lastHb = performance.now(); if(busy){ busy = false; if(!errors.length) setStatus("ok", "Running smoothly"); } }
+  else if(d.t === "load"){ if(!errors.length) setStatus("ok", "Ran in " + Math.round(performance.now() - runStart) + " ms"); }
+  else if(d.t === "error"){ errors.push(d.m + (d.l ? "  (line " + d.l + ")" : "")); showErrors(); }
+});
+function showErrors(){
+  setStatus("error", "Error: " + errors[0]);
+  $("cnt").hidden = errors.length < 2; $("cnt").textContent = "+" + (errors.length - 1);
+  $("log").textContent = errors.slice(0, 30).join("\n");
+}
+/* Watchdog: if the preview stops answering (for example an endless loop), say so. Tap Run to restart it. */
+setInterval(() => {
+  if(frame && !busy && performance.now() - lastHb > 4000){ busy = true; setStatus("warn", "Preview is busy or frozen. Tap Run to restart it."); }
+}, 1500);
+addEventListener("error", e => setStatus("error", "App error: " + e.message));
+
+/* ===== 4. BUTTONS ===== */
+$("run").onclick = run;
+$("sample").onclick = () => { ed.value = SAMPLE; run(); };
+$("clear").onclick = () => {
+  if(!ed.value) return;
+  undoBuf = ed.value; ed.value = ""; save();
+  if(frame){ frame.remove(); frame = null; gen++; } $("empty").hidden = false;
+  setStatus("ready", "Cleared. Tap here to undo.");
+};
+$("copy").onclick = async () => {
+  try{ await navigator.clipboard.writeText(ed.value); }
+  catch(_){ ed.select(); document.execCommand("copy"); }
+  setStatus("ok", "Code copied");
+};
+$("status").onclick = () => {
+  if(undoBuf !== null){ ed.value = undoBuf; undoBuf = null; save(); setStatus("ready", "Code restored"); return; }
+  if(errors.length) $("log").hidden = !$("log").hidden;
+};
+ed.addEventListener("input", save);
+ed.addEventListener("keydown", e => {
+  if(e.key === "Tab"){ e.preventDefault(); ed.setRangeText("  ", ed.selectionStart, ed.selectionEnd, "end"); save(); }
+  if(e.key === "Enter" && (e.ctrlKey || e.metaKey)){ e.preventDefault(); run(); }
+});
+
+/* ===== 5. VIEW MODES ===== */
+$("seg").onclick = e => {
+  const m = e.target.dataset.mode; if(!m) return;
+  document.body.dataset.mode = m;
+  $("seg").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.mode === m));
+  if(m === "full" && !frame) run();
+};
+
+/* ===== 6. APP ICON, FAVICON AND DYNAMIC MANIFEST (installable app) ===== */
+const iconSvg = rounded => `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#15121f"/><stop offset=".55" stop-color="#5a2a6e"/><stop offset="1" stop-color="#ff5c8a"/></linearGradient></defs>
+<rect width="512" height="512" rx="${rounded ? 112 : 0}" fill="url(#g)"/>
+<g fill="none" stroke="#fff" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"><path d="M198 168L110 256l88 88"/><path d="M314 168l88 88-88 88"/></g>
+<path d="M238 206v100l76-50z" fill="#5ce1c8"/></svg>`;
+const svgUrl = rounded => "data:image/svg+xml;charset=utf-8," + encodeURIComponent(iconSvg(rounded));
+const toPng = (size, rounded) => new Promise(res => {
+  const img = new Image();
+  img.onload = () => { const c = document.createElement("canvas"); c.width = c.height = size; c.getContext("2d").drawImage(img, 0, 0, size, size); res(c.toDataURL("image/png")); };
+  img.onerror = () => res(null); img.src = svgUrl(rounded);
+});
+function setLink(rel, href, extra){
+  let l = document.querySelector(`link[rel="${rel}"]`); if(!l){ l = document.createElement("link"); l.rel = rel; document.head.appendChild(l); }
+  Object.assign(l, extra || {}); l.href = href;
+}
+async function setupApp(){
+  $("logo").src = svgUrl(true);
+  setLink("icon", svgUrl(true), {type:"image/svg+xml"});                     // favicon
+  if(!/^https?:/.test(location.protocol)) return;                           // manifest needs http(s), not file://
+  const [a192, a512, m512, t180] = await Promise.all([toPng(192,true), toPng(512,true), toPng(512,false), toPng(180,false)]);
+  if(t180) setLink("apple-touch-icon", t180);
+  const start = location.href.split("#")[0];
+  const icons = (a192 && a512 && m512) ? [
+    {src:a192, sizes:"192x192", type:"image/png", purpose:"any"},
+    {src:a512, sizes:"512x512", type:"image/png", purpose:"any"},
+    {src:m512, sizes:"512x512", type:"image/png", purpose:"maskable"}
+  ] : [{src:svgUrl(true), sizes:"any", type:"image/svg+xml", purpose:"any"}];
+  const manifest = {
+    id:start, name:"Code Live Preview", short_name:"Live Preview",
+    description:"Write HTML, CSS and JavaScript and see it run instantly.",
+    start_url:start, scope:start.slice(0, start.lastIndexOf("/") + 1),
+    display:"standalone", orientation:"any", background_color:"#15121f", theme_color:"#15121f", icons
+  };
+  setLink("manifest", URL.createObjectURL(new Blob([JSON.stringify(manifest)], {type:"application/manifest+json"})));
+}
+let installEvt = null;
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; $("install").hidden = false; });
+$("install").onclick = async () => { if(!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $("install").hidden = true; };
+
+/* ===== 7. START ===== */
+setupApp();
+try{ ed.value = localStorage.getItem(KEY) || ""; }catch(_){}
+if(!ed.value) ed.value = SAMPLE;
+run();
+</script>
+</body>
+</html>
